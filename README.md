@@ -1,26 +1,24 @@
-# AI Software Factory - Phase 1 Foundation
+# AI Software Factory - Phase 2 with DeepSeek API Layer
 
-The AI Software Factory is a modular, structured, and production-ready workspace orchestrating AI-driven software development workflows. Phase 1 establishes the directory structure, configuration settings, task dependency loaders, a database connection and schema initialization layer, and a multi-file system logging framework.
+The AI Software Factory is a modular, structured workspace orchestrating AI-driven software development workflows. Phase 2 introduces a generic provider LLM Client layer, prompt composition utilities, code block extraction, SQLite token usage logging, and an execution dashboard allowing direct command-line task execution.
 
 ---
 
 ## Workspace Directory Layout
 
-Upon initialization, the workspace generates the following architectural structure:
-
 ```text
 AI-FACTORY/
 │
-├── config/              # Configuration file directories (e.g., settings.json)
-├── database/            # SQLite databases and database connection scripts
-├── generated_code/      # AI generated source code files
-├── logs/                # Log output directory (factory.log, task.log, etc.)
-├── projects/            # Project definition files (e.g., sample_project.json)
-├── prompts/             # System prompts and instructions for AI agents
-├── repaired_code/       # Code files undergoing self-healing/repair loops
-├── reviews/             # Code review markdown documents stored by TASK-ID
-├── scripts/             # Core scripts and utilities
-└── main.py              # Main system status runner
+├── config/              # Configuration files (settings.json with provider parameters)
+├── database/            # SQLite database files and connections (factory.db, db_init.py)
+├── generated_code/      # Output directories for generated code, structured by task ID
+├── logs/                # Log output directory (factory.log, task.log, error.log)
+├── projects/            # Project definition JSON templates
+├── prompts/             # Text files defining prompt templates (system_prompt.txt)
+├── responses/           # Raw LLM markdown responses stored by task ID
+├── reviews/             # Code review markdown documents
+├── scripts/             # System core loader, parser, client, and runner scripts
+└── main.py              # Main system status and CLI runner
 ```
 
 ---
@@ -30,60 +28,66 @@ AI-FACTORY/
 ### Prerequisites
 - Python 3.12+
 - Windows 11 (or compatible OS)
-- Git (for future source control automation)
+- SQLite3
 
-### Installation
-Clone or navigate to the project directory:
+### Command Line Interface (CLI)
+
+#### 1. Show Dashboard Status
+To review current configuration metrics, connected database parameters, registered projects, and lists of pending, runnable, and blocked tasks:
 ```powershell
-cd c:\Users\Nayan\OneDrive\Desktop\AI-FACTORY
+py main.py
 ```
 
-### Running the System Runner
-Initialize the directory architecture, load the global configuration, execute SQLite database initialization, and print the dashboard of pending tasks by running:
+#### 2. Execute Code Generation for a Task
+To run code generation for a specific task using the configured provider (e.g. DeepSeek):
 ```powershell
-python main.py
+# Set API Key in environment
+$env:DEEPSEEK_API_KEY="your-api-key-here"
+
+# Execute generation
+py main.py --run-task task_001
+```
+
+#### 3. Execute in Mock Mode (Bypasses API call)
+To run a generation pipeline without making external API calls (uses the built-in mock LLM payload to validate the builder, client, parser, directory creation, file writer, and database logger):
+```powershell
+py main.py --run-task task_001 --mock
 ```
 
 ---
 
-## Core Modules & Functionality
+## Core Modules & Functionality (Phase 2 Additions)
 
-### 1. Main Runner (`main.py`)
-- **Folder Validation**: Inspects and constructs any missing directories specified in the workspace layout.
-- **Config Loader**: Reads and parses settings from `config/settings.json`.
-- **Database Initialization**: Starts the schema initialization layer.
-- **CLI Dashboard**: Prints the active configuration settings, database status, registered projects, task count metrics, and detailed schedules for runnable vs. blocked pending tasks.
+### 1. Database Schema Extension (`database/db_init.py`)
+- Introduces the `api_usage` table to log usage metrics and cost structures:
+  - `id`: Autoincrement primary key.
+  - `task_id`: Linked task ID.
+  - `provider`: Target LLM provider (e.g. `deepseek`, `mock`).
+  - `model`: Model identifier (e.g. `deepseek-chat`).
+  - `prompt_tokens`: Count of prompt tokens.
+  - `completion_tokens`: Count of completion tokens.
+  - `total_tokens`: Total token usage.
+  - `created_at`: UTC timestamp of the request.
 
-### 2. Database Foundation (`database/db_init.py`)
-- **SQLite Database**: Generates a connection and structures the local database file `database/factory.db`.
-- **Tables Structuring**:
-  - `projects`: Tracks project IDs, names, status, and active tech stacks.
-  - `tasks`: Records task requirements, priorities, status, creation times, and explicit task dependencies.
-  - `reviews`: Stores paths and statuses of reviews linked back to tasks.
-  - `system_logs`: Serves as an auxiliary database-level logs table for system components.
+### 2. Provider Abstraction (`scripts/llm_client.py`)
+- Provides a unified function `call_llm(provider, system_prompt, user_prompt, config)` that routes requests to providers.
+- Supports `deepseek` and `mock` modes natively. Easily extensible to `openai`, `claude`, and `openrouter` with zero core code refactorings.
+- Parses prompt, completion, and total tokens from standard response envelopes.
 
-### 3. Extended Logging (`scripts/logger.py`)
-- Logs are routed to specific files depending on their context:
-  - `factory.log`: General system executions, setups, and global workflows.
-  - `task.log`: Log task loader activity, updates, and status transitions.
-  - `review.log`: Review generations, locations, and actions.
-  - `error.log`: Traps and formats exceptions and runtime errors.
+### 3. Prompt Builder (`scripts/prompt_builder.py`)
+- Compiles the system prompt from `prompts/system_prompt.txt` to enforce strict response formats.
+- Resolves and binds project profile metrics (name, tech stack, description) and task requirements (priority, descriptions, dependencies) into a structured user prompt context.
 
-### 4. Project Loader (`scripts/project_loader.py`)
-- Parses `.json` specifications in the `projects/` directory.
-- Validates the presence and data types of required parameters (`project_id`, `name`, `tech_stack`, `status`).
+### 4. Response Code Parser (`scripts/response_parser.py`)
+- Scans LLM responses line-by-line looking for file target tags starting with `FILE: path/to/file`.
+- Extracts content inside matching markdown code blocks (e.g., ` ```tsx ... ``` `) and supports generating multiple files in a single pass.
 
-### 5. Task Loader (`scripts/task_loader.py`)
-- Scans `tasks/` directory for task JSONs.
-- Evaluates task statuses: `pending`, `generating`, `reviewing`, `repairing`, `completed`, `failed`.
-- **Dependency & Priority Resolution**:
-  - `depends_on`: List of predecessor task IDs required to be `completed` before a task is runnable.
-  - `priority`: Levels of priority (`low`, `medium`, `high`, `critical`) for tasks.
-  - Exposes `get_runnable_tasks()` to fetch tasks whose dependencies have been fully completed, and filters out blocked tasks.
-
-### 6. Review Manager (`scripts/review_manager.py`)
-- Creates folder structures for reviews by task ID: `reviews/TASK-ID/`.
-- Saves reviews in markdown files matching versioning patterns (e.g. `review_v1.md`).
+### 5. Orchestrator (`scripts/generator.py`)
+- Sets task status to `generating` on startup.
+- Coordinates prompt construction, invokes the LLM client, and saves raw responses to `responses/TASK-ID/response_vX.md` (autoincrementing versions).
+- Extracts file contents and saves them under `generated_code/TASK-ID/`.
+- Records token counts in the `api_usage` SQLite database.
+- Transition status to `reviewing` upon success or `failed` on exceptions.
 
 ---
 
@@ -92,8 +96,12 @@ python main.py
 ```json
 {
   "project_name": "AI Factory",
-  "version": "1.0",
-  "default_model": "deepseek",
+  "version": "1.1",
+  "provider": "deepseek",
+  "api_base": "https://api.deepseek.com",
+  "model": "deepseek-chat",
+  "temperature": 0.2,
+  "max_tokens": 4096,
   "auto_commit": false,
   "auto_file_replace": false
 }
@@ -101,7 +109,8 @@ python main.py
 
 ---
 
-## Future Integrations (Phase 2 & Beyond)
-- **DeepSeek & OpenAI API Integrations**: Hooking task generation loops to large language models.
-- **Feedback & Code Repair Loops**: Executing code reviews under `reviews/` and performing self-healing on codes within `repaired_code/`.
-- **Git Auto-Commits**: Automatic branch creation, commits, and pull request tracking matching configuration rules.
+## System Logging Configuration
+Event status updates are written to corresponding log files under `logs/`:
+- `factory.log`: Logs workspace directories confirmation, configuration loading, database starts, and general logs.
+- `task.log`: Logs specific task startups, state changes, LLM provider calls, generated files outputs, and task completion.
+- `error.log`: Traps and formats exceptions and stack trace logs.

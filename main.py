@@ -1,6 +1,7 @@
 import os
 import json
 import sys
+import argparse
 from datetime import datetime
 
 # Import modular components
@@ -14,6 +15,7 @@ REQUIRED_DIRECTORIES = [
     "tasks",
     "prompts",
     "reviews",
+    "responses",
     "generated_code",
     "repaired_code",
     "logs",
@@ -66,14 +68,17 @@ class AIFactoryRunner:
     def display_dashboard(self):
         """Prints the system dashboard containing configuration details and tasks."""
         print("\n" + "=" * 60)
-        print("          AI SOFTWARE DEVELOPMENT FACTORY - PHASE 1")
+        print("          AI SOFTWARE DEVELOPMENT FACTORY - PHASE 2")
         print("=" * 60)
         
         # System Config Status
         print("\n--- SYSTEM CONFIGURATION ---")
         print(f"Project Name:      {self.config.get('project_name', 'N/A')}")
         print(f"Version:           {self.config.get('version', 'N/A')}")
-        print(f"Default Model:     {self.config.get('default_model', 'N/A')}")
+        print(f"Provider:          {self.config.get('provider', 'N/A')}")
+        print(f"Model:             {self.config.get('model', 'N/A')}")
+        print(f"Temperature:       {self.config.get('temperature', 0.2)}")
+        print(f"Max Tokens:        {self.config.get('max_tokens', 4096)}")
         print(f"Auto Commit:       {self.config.get('auto_commit', False)}")
         print(f"Auto File Replace: {self.config.get('auto_file_replace', False)}")
         
@@ -101,6 +106,9 @@ class AIFactoryRunner:
         pending_tasks = get_pending_tasks(tasks_dir)
         runnable_tasks = get_runnable_tasks(tasks_dir)
         
+        # Map task ID to its status
+        status_map = {t["task_id"]: t["status"] for t in all_tasks}
+        
         print(f"\n--- TASK METRICS ---")
         print(f"Total Logged Tasks:  {len(all_tasks)}")
         print(f"Pending Tasks:       {len(pending_tasks)}")
@@ -119,34 +127,101 @@ class AIFactoryRunner:
                 print(f"  Priority:     {task['priority'].upper()}")
                 print(f"  Project ID:   {task['project_id']}")
                 if task['depends_on']:
-                    print(f"  Depends On:   {', '.join(task['depends_on'])}")
+                    deps_list = [f"{dep_id} ({status_map.get(dep_id, 'missing')})" for dep_id in task['depends_on']]
+                    print(f"  Depends On:   {', '.join(deps_list)}")
                 else:
                     print("  Depends On:   None")
                 print(f"  Description:  {task['description']}")
                 
         print("\n" + "=" * 60 + "\n")
 
-    def run(self):
-        # 1. Directory Checks
-        self.ensure_directories()
+def main():
+    parser = argparse.ArgumentParser(description="AI Software Factory CLI Runner")
+    parser.add_argument(
+        "--run-task", 
+        type=str, 
+        help="Executes the code generation pipeline for a specific task ID."
+    )
+    parser.add_argument(
+        "--mock", 
+        action="store_true", 
+        help="Flag to bypass calling the real LLM APIs and execute mock provider calls."
+    )
+    
+    args = parser.parse_args()
+    
+    runner = AIFactoryRunner()
+    
+    # 1. Directory Checks
+    runner.ensure_directories()
+    
+    # 2. Config Check
+    if not runner.load_configuration():
+        log_system_warning("Continuing execution with default configuration settings.")
+        runner.config = {
+            "project_name": "AI Factory (Default)",
+            "version": "1.1",
+            "provider": "deepseek",
+            "api_base": "https://api.deepseek.com",
+            "model": "deepseek-chat",
+            "temperature": 0.2,
+            "max_tokens": 4096,
+            "auto_commit": False,
+            "auto_file_replace": False
+        }
         
-        # 2. Config Check
-        if not self.load_configuration():
-            log_system_warning("Continuing execution with default configuration settings.")
-            self.config = {
-                "project_name": "AI Factory (Default)",
-                "version": "1.0",
-                "default_model": "deepseek",
-                "auto_commit": False,
-                "auto_file_replace": False
-            }
+    # 3. Database Initialization
+    runner.init_database_foundation()
+    
+    if args.run_task:
+        task_id = args.run_task
+        tasks_dir = os.path.join(runner.project_root, "tasks")
+        
+        # Load tasks
+        tasks = load_tasks(tasks_dir)
+        target_task = None
+        for t in tasks:
+            if t["task_id"] == task_id:
+                target_task = t
+                break
+                
+        if not target_task:
+            print(f"\n[ERROR] Task with ID '{task_id}' not found.")
+            sys.exit(1)
             
-        # 3. Database Initialization
-        self.init_database_foundation()
+        # Verify dependencies: Predecessors must have status == 'completed'
+        status_map = {t["task_id"]: t["status"] for t in tasks}
+        blocked = False
+        unmet_dependencies = []
+        for dep_id in target_task.get("depends_on", []):
+            dep_status = status_map.get(dep_id, "unknown")
+            if dep_status != "completed":
+                blocked = True
+                unmet_dependencies.append(f"{dep_id} ({dep_status})")
+                
+        if blocked:
+            print(f"\n[ERROR] Cannot execute Task[{task_id}] because predecessor dependencies are not completed:")
+            for unmet in unmet_dependencies:
+                print(f"  - Dependency unmet: {unmet}")
+            print("Please complete dependencies first.")
+            sys.exit(1)
+            
+        print(f"\n[INFO] Pre-execution dependency validation succeeded.")
+        print(f"[INFO] Launching generation pipeline for Task[{task_id}] (Mock Mode: {args.mock})...")
         
-        # 4. Display Status
-        self.display_dashboard()
+        from scripts.generator import generate_code_for_task
+        success = generate_code_for_task(task_id, mock_mode=args.mock)
+        
+        if success:
+            print(f"[SUCCESS] Generation finished. Outputs written to generated_code/{task_id}/")
+            sys.exit(0)
+        else:
+            print(f"[FAILED] Generation workflow failed. Please view task.log and error.log.")
+            sys.exit(1)
+            
+    else:
+        # Standard status dashboard display
+        runner.display_dashboard()
 
 if __name__ == "__main__":
-    runner = AIFactoryRunner()
-    runner.run()
+    main()

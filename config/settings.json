@@ -1,7 +1,11 @@
 {
   "project_name": "AI Factory",
-  "version": "1.0",
-  "default_model": "deepseek",
+  "version": "1.1",
+  "provider": "deepseek",
+  "api_base": "https://api.deepseek.com",
+  "model": "deepseek-chat",
+  "temperature": 0.2,
+  "max_tokens": 4096,
   "auto_commit": false,
   "auto_file_replace": false
 }

@@ -1,14 +1,15 @@
-# Phase 1 Checklist
+# Phase 2 Checklist
 
-- [x] Create folder structure (including new `database/` folder)
-- [x] Create configuration file `config/settings.json`
-- [x] Create database foundation `database/db_init.py` (connection, schema creation)
-- [x] Create logger module `scripts/logger.py` with support for `factory.log`, `task.log`, `review.log`, `error.log`
-- [x] Create Project Loader module `scripts/project_loader.py` (validate schema, loader logic)
-- [x] Create Task Loader module `scripts/task_loader.py` with dependency checks and status updater
-- [x] Create `main.py` system status runner
-- [x] Create sample JSON files:
-  - [x] `projects/sample_project.json` (with `tech_stack` and `status`)
-  - [x] `tasks/sample_task.json` (with `project_id`, `description`, `priority`, `depends_on`, `created_at`)
-- [x] Create documentation `README.md`
-- [x] Run verification tests to ensure all components integrate properly
+- [x] Update `config/settings.json` with the new schema and provider details.
+- [x] Create `responses/` folder structure.
+- [x] Extend SQLite database schema:
+  - [x] Update `database/db_init.py` to create the `api_usage` table.
+  - [x] Execute database migration to add the table.
+- [x] Create system prompt template `prompts/system_prompt.txt` with strict output formatting rules.
+- [x] Implement `scripts/prompt_builder.py` (`load_system_prompt()`, `build_user_prompt()`).
+- [x] Implement Generic Provider API client `scripts/llm_client.py` (`call_llm()`).
+- [x] Implement regex/string parser `scripts/response_parser.py` (parsing FILE blocks).
+- [x] Implement `scripts/generator.py` coordinating the full workflow and logging metrics to `api_usage`.
+- [x] Update `main.py` to include CLI arguments (`--run-task TASK-ID`, `--mock`).
+- [x] Run verification tests in mock mode to check parsing and file generation functionality.
+- [x] Update `README.md` to reflect Phase 2 capabilities and modules.
