@@ -36,6 +36,7 @@ def init_database(db_path: str = DEFAULT_DB_PATH):
             description TEXT,
             tech_stack TEXT,
             status TEXT DEFAULT 'active',
+            workspace_path TEXT, -- Phase 5 Mapping
             created_at TEXT NOT NULL
         );
     """)
@@ -80,7 +81,7 @@ def init_database(db_path: str = DEFAULT_DB_PATH):
         );
     """)
 
-    # 5. API Usage Table (Phase 2 Enhancement)
+    # 5. API Usage Table
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS api_usage (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -92,6 +93,59 @@ def init_database(db_path: str = DEFAULT_DB_PATH):
             total_tokens INTEGER,
             created_at TEXT NOT NULL,
             FOREIGN KEY (task_id) REFERENCES tasks(task_id) ON DELETE SET NULL
+        );
+    """)
+
+    # 6. Review History Table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS review_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            task_id TEXT NOT NULL,
+            review_version TEXT NOT NULL,
+            review_status TEXT NOT NULL,
+            review_score INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (task_id) REFERENCES tasks(task_id) ON DELETE CASCADE
+        );
+    """)
+
+    # 7. Repair History Table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS repair_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            task_id TEXT NOT NULL,
+            attempt_number INTEGER NOT NULL,
+            review_score_before INTEGER NOT NULL,
+            review_score_after INTEGER,
+            status TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (task_id) REFERENCES tasks(task_id) ON DELETE CASCADE
+        );
+    """)
+
+    # 8. Approval History Table (Phase 5 Extension)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS approval_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            task_id TEXT NOT NULL,
+            action TEXT NOT NULL, -- 'approved', 'rejected'
+            approved_by TEXT NOT NULL,
+            review_score INTEGER, -- Safeguard field
+            review_version TEXT,  -- Safeguard field
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (task_id) REFERENCES tasks(task_id) ON DELETE CASCADE
+        );
+    """)
+
+    # 9. Workspace Locks Table (Phase 5 Safeguard)
+    # project_id is primary key, ensuring only one active staging task per project
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS workspace_locks (
+            project_id TEXT PRIMARY KEY,
+            task_id TEXT NOT NULL,
+            locked_at TEXT NOT NULL,
+            FOREIGN KEY (project_id) REFERENCES projects(project_id) ON DELETE CASCADE,
+            FOREIGN KEY (task_id) REFERENCES tasks(task_id) ON DELETE CASCADE
         );
     """)
 

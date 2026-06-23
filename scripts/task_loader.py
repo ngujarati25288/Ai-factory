@@ -22,7 +22,11 @@ VALID_STATUSES = [
     "reviewing",
     "repairing",
     "completed",
-    "failed"
+    "failed",
+    "awaiting_approval",
+    "approved",
+    "staged",
+    "ready_for_merge"
 ]
 
 VALID_PRIORITIES = ["low", "medium", "high", "critical"]

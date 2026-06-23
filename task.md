@@ -1,15 +1,24 @@
-# Phase 2 Checklist
+# Phase 3 Checklist
 
-- [x] Update `config/settings.json` with the new schema and provider details.
-- [x] Create `responses/` folder structure.
+- [x] Update `config/settings.json` with separate generation and review model configurations.
 - [x] Extend SQLite database schema:
-  - [x] Update `database/db_init.py` to create the `api_usage` table.
-  - [x] Execute database migration to add the table.
-- [x] Create system prompt template `prompts/system_prompt.txt` with strict output formatting rules.
-- [x] Implement `scripts/prompt_builder.py` (`load_system_prompt()`, `build_user_prompt()`).
-- [x] Implement Generic Provider API client `scripts/llm_client.py` (`call_llm()`).
-- [x] Implement regex/string parser `scripts/response_parser.py` (parsing FILE blocks).
-- [x] Implement `scripts/generator.py` coordinating the full workflow and logging metrics to `api_usage`.
-- [x] Update `main.py` to include CLI arguments (`--run-task TASK-ID`, `--mock`).
-- [x] Run verification tests in mock mode to check parsing and file generation functionality.
-- [x] Update `README.md` to reflect Phase 2 capabilities and modules.
+  - [x] Add `review_history` table schema to `database/db_init.py`.
+  - [x] Run the database initialization to update `factory.db`.
+- [x] Create system prompt template `prompts/review_system_prompt.txt` with category-wise scoring, severity levels, and critical fail rules.
+- [x] Implement `scripts/review_engine.py`:
+  - [x] Scan `generated_code/TASK-ID` files.
+  - [x] Build review prompt.
+  - [x] Send request to configured reviewer model.
+  - [x] Validate JSON output format and parse category scores.
+  - [x] Force FAIL status if any issue is flagged with CRITICAL severity.
+  - [x] Save reports to `review_reports/TASK-ID/review_vX.json` and `.md`.
+  - [x] Save metrics to `review_history` table.
+- [x] Implement `scripts/repair_prompt_builder.py`:
+  - [x] Read review report issues.
+  - [x] Output formatted instructions to `repair_prompts/TASK-ID/repair_vX.md`.
+- [x] Update `main.py` CLI:
+  - [x] Support `py main.py --review-task TASK-ID [--mock]`.
+  - [x] Validate task is in `reviewing` status.
+  - [x] Route task status to `repairing` (on FAIL) or `completed` (on PASS).
+- [x] Execute mock review pipeline test.
+- [x] Update `README.md` to reflect Phase 3 features.

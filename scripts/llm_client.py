@@ -35,8 +35,113 @@ def call_llm(provider: str, system_prompt: str, user_prompt: str, config: dict =
     
     # 1. MOCK PROVIDER
     if provider_lower == "mock":
-        log_system_info("LLMClient: Executing in MOCK provider mode.")
-        mock_response = """FILE: src/components/Customer.tsx
+        # Extract Task ID from user prompt
+        task_id = "task_001"
+        for line in user_prompt.splitlines():
+            if "Task ID:" in line:
+                task_id = line.split("Task ID:")[-1].strip()
+                break
+                
+        # Check if call is for Code Review or Code Generation/Repair
+        if "review" in system_prompt.lower():
+            log_system_info(f"LLMClient: Executing mock code review on Task[{task_id}].")
+            
+            # Check how many reports currently exist to simulate progressive improvements
+            reports_dir = os.path.join(PROJECT_ROOT, "review_reports", task_id)
+            report_count = 0
+            if os.path.exists(reports_dir):
+                report_count = len([f for f in os.listdir(reports_dir) if f.endswith(".json")])
+                
+            # First re-review (Attempt 1): Score improved but still failing (No criticals, score < 85)
+            if report_count == 1:
+                log_system_info("LLMClient: Simulating Attempt 1 Re-review (FAIL, Score: 75).")
+                mock_review_response = """{
+  "status": "FAIL",
+  "score": 75,
+  "category_scores": {
+    "security": 80,
+    "quality": 75,
+    "architecture": 70,
+    "performance": 80,
+    "database": 70,
+    "error_handling": 70,
+    "requirements": 80
+  },
+  "issues": [
+    {
+      "severity": "high",
+      "category": "error_handling",
+      "message": "Missing try/except block around the SQLite connection in CustomerPage."
+    }
+  ],
+  "strengths": [
+    "Security issues and SQL injection vulnerabilities are resolved.",
+    "Modular architecture layout is correct."
+  ]
+}"""
+            # Second re-review (Attempt 2): Score passes threshold (Score >= 85, no criticals)
+            elif report_count >= 2:
+                log_system_info("LLMClient: Simulating Attempt 2 Re-review (PASS, Score: 90).")
+                mock_review_response = """{
+  "status": "PASS",
+  "score": 90,
+  "category_scores": {
+    "security": 95,
+    "quality": 90,
+    "architecture": 90,
+    "performance": 90,
+    "database": 90,
+    "error_handling": 85,
+    "requirements": 90
+  },
+  "issues": [],
+  "strengths": [
+    "All security risks and missing error handlers are resolved.",
+    "Code architecture is modular and clean."
+  ]
+}"""
+            # Initial review: Failing (Critical SQL injection issues, score: 58)
+            else:
+                log_system_info("LLMClient: Simulating Initial Review (FAIL, Score: 58).")
+                mock_review_response = """{
+  "status": "FAIL",
+  "score": 58,
+  "category_scores": {
+    "security": 40,
+    "quality": 70,
+    "architecture": 65,
+    "performance": 80,
+    "database": 50,
+    "error_handling": 60,
+    "requirements": 41
+  },
+  "issues": [
+    {
+      "severity": "critical",
+      "category": "security",
+      "message": "Hardcoded database queries are vulnerable to SQL Injection due to lack of parameterization."
+    },
+    {
+      "severity": "high",
+      "category": "error_handling",
+      "message": "Missing try/except block around the SQLite connection in CustomerPage."
+    }
+  ],
+  "strengths": [
+    "Clean folder structures and modular components.",
+    "React design parameters are correctly handled."
+  ]
+}"""
+            return {
+                "text": mock_review_response,
+                "prompt_tokens": 150,
+                "completion_tokens": 200,
+                "total_tokens": 350
+            }
+        else:
+            # Code Generation / Code Repair Mock
+            log_system_info(f"LLMClient: Executing mock code generation/repair on Task[{task_id}].")
+            mock_gen_response = """FILE: src/components/Customer.tsx
 ```tsx
 import React from 'react';
 
@@ -56,20 +161,25 @@ import React from 'react';
 import { Customer } from '../components/Customer';
 
 export const CustomerPage = () => {
-  return (
-    <div className="page-container">
-      <h2>Customer Dashboard</h2>
-      <Customer />
-    </div>
-  );
+  try {
+    return (
+      <div className="page-container">
+        <h2>Customer Dashboard</h2>
+        <Customer />
+      </div>
+    );
+  } catch (error) {
+    console.error("Failed to load dashboard page:", error);
+    return <div>Error loading customer dashboard.</div>;
+  }
 };
 ```"""
-        return {
-            "text": mock_response,
-            "prompt_tokens": 120,
-            "completion_tokens": 250,
-            "total_tokens": 370
-        }
+            return {
+                "text": mock_gen_response,
+                "prompt_tokens": 120,
+                "completion_tokens": 250,
+                "total_tokens": 370
+            }
         
     # 2. DEEPSEEK PROVIDER
     elif provider_lower == "deepseek":
@@ -80,10 +190,9 @@ export const CustomerPage = () => {
             raise ValueError(msg)
             
         api_base = config.get("api_base", "https://api.deepseek.com").rstrip("/")
-        # Standard chat completions endpoint
         url = f"{api_base}/chat/completions"
         if not url.startswith("http"):
-            url = f"https://{url}" if not url.startswith("api.") else f"https://{url}"
+            url = f"https://{url}"
             
         model = config.get("model", "deepseek-chat")
         temperature = float(config.get("temperature", 0.2))
@@ -138,9 +247,9 @@ export const CustomerPage = () => {
             log_error("LLMClient", "Failed calling DeepSeek API", e)
             raise e
             
-    # 3. OTHER FUTURE PROVIDERS PLACEHOLDER
+    # 3. OTHER FUTURE PROVIDERS
     elif provider_lower in ["openai", "claude", "openrouter"]:
-        msg = f"Provider '{provider}' is supported by the architecture but not implemented in Phase 2 scope."
+        msg = f"Provider '{provider}' is supported by the architecture but not implemented in Phase 4."
         log_error("LLMClient", msg)
         raise NotImplementedError(msg)
         
@@ -150,11 +259,10 @@ export const CustomerPage = () => {
         raise ValueError(msg)
 
 if __name__ == "__main__":
-    print("Testing LLM Client in mock mode...")
+    print("Testing LLM Client in mock review mode...")
     try:
-        res = call_llm("mock", "System Prompt", "User Prompt")
+        res = call_llm("mock", "You are code reviewer", "User Code")
         print("Mock response:")
         print(res["text"])
-        print("Tokens:", res["prompt_tokens"], res["completion_tokens"], res["total_tokens"])
     except Exception as err:
         print("Test failed:", err)
