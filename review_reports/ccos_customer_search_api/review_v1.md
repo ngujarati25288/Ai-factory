@@ -1,8 +1,8 @@
-# Code Review Report - task_001
+# Code Review Report - ccos_customer_search_api
 
 - **Overall Status:** 🔴 FAIL
-- **Overall Score:** 58 / 100
-- **Evaluated At:** 2026-06-23 18:32:08 UTC
+- **Overall Score:** 58 / 100 (Pass Threshold: 85)
+- **Evaluated At:** 2026-06-23 19:51:12 UTC
 
 ---
 
@@ -11,9 +11,9 @@
 | Category | Score | Status |
 |---|---|---|
 | Security | 40 | 🔴 FAIL |
-| Quality | 70 | 🟢 PASS |
+| Quality | 70 | 🔴 FAIL |
 | Architecture | 65 | 🔴 FAIL |
-| Performance | 80 | 🟢 PASS |
+| Performance | 80 | 🔴 FAIL |
 | Database | 50 | 🔴 FAIL |
 | Error handling | 60 | 🔴 FAIL |
 | Requirements | 41 | 🔴 FAIL |

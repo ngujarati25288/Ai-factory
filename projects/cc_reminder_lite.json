@@ -1,0 +1,15 @@
+{
+  "project_id": "cc_reminder_lite",
+  "name": "CC Reminder Lite",
+  "description": "Offline Android application for credit card due reminder management.",
+  "tech_stack": [
+    "React",
+    "TypeScript",
+    "Capacitor Android",
+    "SQLite",
+    "Local Notifications"
+  ],
+  "status": "active",
+  "workspace_path": "c:/Users/Nayan/OneDrive/Desktop/AI-FACTORY/workspace_staging/cc_reminder_lite",
+  "created_at": "2026-06-24T02:48:00Z"
+}

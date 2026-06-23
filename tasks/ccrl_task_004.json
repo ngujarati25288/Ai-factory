@@ -1,0 +1,12 @@
+{
+  "task_id": "ccrl_task_004",
+  "project_id": "cc_reminder_lite",
+  "title": "Monthly Entry Management",
+  "description": "Implement Add Monthly Entry, Mark Paid, Mark Unpaid, and View Entry History views and status tracking handlers.",
+  "priority": "medium",
+  "status": "pending",
+  "depends_on": [
+    "ccrl_task_003"
+  ],
+  "created_at": "2026-06-24T02:48:00Z"
+}

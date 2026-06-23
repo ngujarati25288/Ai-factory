@@ -36,7 +36,7 @@ def init_database(db_path: str = DEFAULT_DB_PATH):
             description TEXT,
             tech_stack TEXT,
             status TEXT DEFAULT 'active',
-            workspace_path TEXT, -- Phase 5 Mapping
+            workspace_path TEXT,
             created_at TEXT NOT NULL
         );
     """)
@@ -123,28 +123,39 @@ def init_database(db_path: str = DEFAULT_DB_PATH):
         );
     """)
 
-    # 8. Approval History Table (Phase 5 Extension)
+    # 8. Approval History Table
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS approval_history (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             task_id TEXT NOT NULL,
-            action TEXT NOT NULL, -- 'approved', 'rejected'
+            action TEXT NOT NULL,
             approved_by TEXT NOT NULL,
-            review_score INTEGER, -- Safeguard field
-            review_version TEXT,  -- Safeguard field
+            review_score INTEGER,
+            review_version TEXT,
             created_at TEXT NOT NULL,
             FOREIGN KEY (task_id) REFERENCES tasks(task_id) ON DELETE CASCADE
         );
     """)
 
-    # 9. Workspace Locks Table (Phase 5 Safeguard)
-    # project_id is primary key, ensuring only one active staging task per project
+    # 9. Workspace Locks Table
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS workspace_locks (
             project_id TEXT PRIMARY KEY,
             task_id TEXT NOT NULL,
             locked_at TEXT NOT NULL,
             FOREIGN KEY (project_id) REFERENCES projects(project_id) ON DELETE CASCADE,
+            FOREIGN KEY (task_id) REFERENCES tasks(task_id) ON DELETE CASCADE
+        );
+    """)
+
+    # 10. Merge History Table (Phase 6 Enhancement)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS merge_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            task_id TEXT NOT NULL,
+            branch_name TEXT NOT NULL,
+            commit_hash TEXT NOT NULL,
+            merged_at TEXT NOT NULL,
             FOREIGN KEY (task_id) REFERENCES tasks(task_id) ON DELETE CASCADE
         );
     """)

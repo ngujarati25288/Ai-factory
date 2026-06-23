@@ -46,15 +46,21 @@ def sync_task_to_db(task_meta: dict, project_meta: dict):
         cursor.execute("SELECT 1 FROM projects WHERE project_id = ?", (project_meta["project_id"],))
         if not cursor.fetchone():
             cursor.execute("""
-                INSERT INTO projects (project_id, name, description, tech_stack, status, created_at)
-                VALUES (?, ?, ?, ?, ?, ?);
+                INSERT INTO projects (project_id, name, description, tech_stack, status, workspace_path, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?);
             """, (
                 project_meta["project_id"],
                 project_meta["name"],
                 project_meta.get("description", ""),
                 ",".join(project_meta.get("tech_stack", [])) if isinstance(project_meta.get("tech_stack"), list) else str(project_meta.get("tech_stack")),
                 project_meta.get("status", "active"),
+                project_meta.get("workspace_path"),
                 project_meta.get("created_at", datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))
+            ))
+        else:
+            cursor.execute("UPDATE projects SET workspace_path = ? WHERE project_id = ? AND workspace_path IS NULL", (
+                project_meta.get("workspace_path"),
+                project_meta["project_id"]
             ))
             
         # 2. Sync Task
@@ -178,12 +184,16 @@ def generate_code_for_task(task_id: str, mock_mode: bool = False) -> bool:
         with open(config_path, 'r', encoding='utf-8') as f:
             settings = json.load(f)
             
-        provider = "mock" if mock_mode else settings.get("provider", "deepseek")
-        model = "mock-model" if mock_mode else settings.get("model", "deepseek-chat")
+        provider = "mock" if mock_mode else settings.get("generation_provider", settings.get("provider", "ollama"))
+        model = "mock-model" if mock_mode else settings.get("generation_model", settings.get("model", "qwen2.5-coder:7b"))
         
         # 5. Call LLM provider
         log_task(task_id, f"Calling provider '{provider}'...")
-        llm_response = call_llm(provider, system_prompt, user_prompt, settings)
+        call_config = settings.copy()
+        call_config["provider"] = provider
+        call_config["model"] = model
+        call_config["task_id"] = task_id
+        llm_response = call_llm(provider, system_prompt, user_prompt, call_config)
         
         # 6. Save raw response
         raw_text = llm_response["text"]

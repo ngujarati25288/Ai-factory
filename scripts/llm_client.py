@@ -246,6 +246,229 @@ export const CustomerPage = () => {
         except Exception as e:
             log_error("LLMClient", "Failed calling DeepSeek API", e)
             raise e
+
+    # 2.5. OLLAMA PROVIDER
+    elif provider_lower == "ollama":
+        import time
+        start_time = time.time()
+        
+        task_id = config.get("task_id", "unknown_task")
+        
+        # 1. Save complete, uncompressed prompt to responses/TASK-ID/debug_prompt.txt
+        debug_prompt_dir = os.path.join(PROJECT_ROOT, "responses", task_id)
+        os.makedirs(debug_prompt_dir, exist_ok=True)
+        debug_prompt_path = os.path.join(debug_prompt_dir, "debug_prompt.txt")
+        try:
+            with open(debug_prompt_path, "w", encoding="utf-8") as f:
+                f.write(f"=== SYSTEM PROMPT ===\n{system_prompt}\n\n=== USER PROMPT ===\n{user_prompt}\n")
+            log_system_info(f"LLMClient: Saved full debug prompt to: responses/{task_id}/debug_prompt.txt")
+        except Exception as e:
+            log_error("LLMClient", f"Failed saving debug prompt to {debug_prompt_path}", e)
+            
+        # 2. Apply Simple Mode Prompt Compression if enabled
+        if config.get("simple_mode", False):
+            log_system_info("LLMClient: simple_mode is enabled. Simplifying prompts to task profile and expected files.")
+            
+            # Simple System Prompt
+            if "review" in system_prompt.lower():
+                system_prompt = """You are the core code review agent of the AI Software Factory.
+Output ONLY a valid JSON object. Do NOT wrap it in markdown code blocks, and do NOT include any introductory or concluding text.
+Evaluate the code across the categories: security, quality, architecture, performance, database, error_handling, requirements.
+Score each category 0-100.
+List specific issues with severity ("critical", "high", "medium", "low") and category.
+If any critical issue is found, status must be FAIL. Overall status is PASS if score >= 70 and no critical issues.
+
+JSON Structure:
+{
+  "status": "PASS" | "FAIL",
+  "score": number,
+  "category_scores": {
+    "security": number, "quality": number, "architecture": number, "performance": number, "database": number, "error_handling": number, "requirements": number
+  },
+  "issues": [
+    {"severity": "critical"|"high"|"medium"|"low", "category": "category_name", "message": "description"}
+  ],
+  "strengths": ["strength_description"]
+}"""
+            else:
+                system_prompt = """You are the core coding agent of the AI Software Factory.
+Generate source code files based on the task specifications.
+You must follow this formatting rule STRICTLY:
+Each file MUST start with the line `FILE: path/to/file` followed by a markdown code block containing the exact file contents.
+Do NOT provide any introductory text, descriptions, explanations, commentary, or summary before or after the code blocks.
+"""
+            
+            # Simple User Prompt
+            task_title = "N/A"
+            task_desc = "N/A"
+            expected_files = []
+            
+            task_file = os.path.join(PROJECT_ROOT, "tasks", f"{task_id}.json")
+            if os.path.exists(task_file):
+                try:
+                    with open(task_file, 'r', encoding='utf-8') as f:
+                        task_data = json.load(f)
+                    task_title = task_data.get("title", "N/A")
+                    task_desc = task_data.get("description", "N/A")
+                    expected_files = task_data.get("expected_output_files", [])
+                except Exception as e:
+                    log_error("LLMClient", f"Failed to load task file for simple_mode", e)
+            
+            # Fallback parsing
+            if task_title == "N/A" and "Title:" in user_prompt:
+                for line in user_prompt.splitlines():
+                    if line.strip().startswith("Title:"):
+                        task_title = line.split("Title:")[-1].strip()
+                    elif line.strip().startswith("Description:"):
+                        task_desc = line.split("Description:")[-1].strip()
+                        
+            expected_files_str = ", ".join(expected_files) if expected_files else "N/A"
+            
+            simple_user_prompt = f"""### TASK SPECIFICATION
+Title: {task_title}
+Description: {task_desc}
+Expected Output Files: {expected_files_str}"""
+
+            # Keep generated code files to be reviewed or repaired
+            if "### AI-GENERATED SOURCE CODE FILES" in user_prompt:
+                code_part = user_prompt.split("### AI-GENERATED SOURCE CODE FILES")[-1]
+                if "Please analyze the code above" in code_part:
+                    code_part = code_part.split("Please analyze the code above")[0]
+                simple_user_prompt += f"\n\n### SOURCE CODE TO REVIEW\n{code_part.strip()}"
+                
+            elif "### CURRENT GENERATED CODE FILES" in user_prompt:
+                parts = user_prompt.split("### CURRENT GENERATED CODE FILES")
+                remainder = parts[1]
+                code_part = remainder
+                if "### REPAIR INSTRUCTIONS" in remainder:
+                    code_part = remainder.split("### REPAIR INSTRUCTIONS")[0]
+                simple_user_prompt += f"\n\n### SOURCE CODE TO REPAIR\n{code_part.strip()}"
+                
+            if "### REPAIR INSTRUCTIONS (FROM CODE REVIEW)" in user_prompt:
+                repair_part = user_prompt.split("### REPAIR INSTRUCTIONS (FROM CODE REVIEW)")[-1]
+                if "Please rewrite the code" in repair_part:
+                    repair_part = repair_part.split("Please rewrite the code")[0]
+                simple_user_prompt += f"\n\n### REPAIR INSTRUCTIONS\n{repair_part.strip()}"
+                
+            user_prompt = simple_user_prompt.strip()
+
+        # 3. Print Prompt Size Metrics & Estimates
+        sys_len = len(system_prompt)
+        usr_len = len(user_prompt)
+        tot_len = sys_len + usr_len
+        estimated_tokens = tot_len // 4
+        
+        print(f"Prompt Characters: {tot_len:,}")
+        print(f"System Prompt Length: {sys_len:,} characters")
+        print(f"User Prompt Length:   {usr_len:,} characters")
+        print(f"Total Prompt Length:  {tot_len:,} characters")
+        log_system_info(f"Prompt Characters: {tot_len:,}")
+        log_system_info(f"System Prompt Length: {sys_len:,} characters")
+        log_system_info(f"User Prompt Length:   {usr_len:,} characters")
+        log_system_info(f"Total Prompt Length:  {tot_len:,} characters")
+        log_system_info(f"LLMClient: Estimated Prompt Tokens: {estimated_tokens:,}")
+        
+        # 4. API Request Setup
+        api_base = config.get("api_base", "http://localhost:11434").rstrip("/")
+        url = f"{api_base}/api/chat"
+        model = config.get("model", "qwen2.5-coder:7b")
+        temperature = float(config.get("temperature", 0.2))
+        timeout_seconds = int(config.get("ollama_timeout_seconds", 900))
+        
+        payload = {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt}
+            ],
+            "stream": True,
+            "options": {
+                "temperature": temperature
+            }
+        }
+        
+        headers = {
+            "Content-Type": "application/json"
+        }
+        
+        log_system_info(f"LLMClient: Dispatching streaming API request to Ollama ({model}) at {url}")
+        
+        try:
+            data = json.dumps(payload).encode("utf-8")
+            req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+            
+            text_content = []
+            received_tokens = 0
+            last_logged_tokens = 0
+            prompt_tokens = 0
+            completion_tokens = 0
+            
+            with urllib.request.urlopen(req, timeout=timeout_seconds) as response:
+                for line in response:
+                    if line:
+                        chunk = json.loads(line.decode("utf-8"))
+                        message = chunk.get("message", {})
+                        content = message.get("content", "")
+                        if content:
+                            text_content.append(content)
+                            received_tokens += 1
+                            
+                        if chunk.get("done"):
+                            prompt_tokens = chunk.get("prompt_eval_count", 0)
+                            completion_tokens = chunk.get("eval_count", 0)
+                            
+                        if received_tokens >= last_logged_tokens + 500:
+                            last_logged_tokens = (received_tokens // 500) * 500
+                            log_system_info(f"LLMClient: Received {last_logged_tokens} tokens")
+                            
+            full_text = "".join(text_content)
+            response_time = time.time() - start_time
+            
+            # Print Final Audit Report
+            print("\n==================================================")
+            print("                 OLLAMA AUDIT REPORT              ")
+            print("==================================================")
+            print(f"Prompt size:      {tot_len:,} characters")
+            print(f"Token estimate:   {estimated_tokens:,}")
+            print(f"Response time:    {response_time:.2f} seconds")
+            print(f"Response size:    {len(full_text):,} characters")
+            print(f"Actual prompt tokens:     {prompt_tokens}")
+            print(f"Actual completion tokens: {completion_tokens}")
+            print("Root cause:       N/A (Ollama responded successfully in streaming mode)")
+            print("==================================================\n")
+            
+            # Fallbacks for token counts
+            if not prompt_tokens:
+                prompt_tokens = estimated_tokens
+            if not completion_tokens:
+                completion_tokens = received_tokens
+            total_tokens = prompt_tokens + completion_tokens
+            
+            return {
+                "text": full_text,
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+                "total_tokens": total_tokens
+            }
+            
+        except urllib.error.HTTPError as he:
+            err_content = he.read().decode("utf-8") if he.fp else ""
+            msg = f"HTTP Error {he.code}: {he.reason} | Body: {err_content}"
+            log_error("LLMClient", msg)
+            raise RuntimeError(msg) from he
+        except Exception as e:
+            response_time = time.time() - start_time
+            # Print failed audit report
+            print("\n==================================================")
+            print("             OLLAMA AUDIT REPORT (FAILED)         ")
+            print("==================================================")
+            print(f"Prompt size:      {tot_len:,} characters")
+            print(f"Token estimate:   {estimated_tokens:,}")
+            print(f"Response time:    {response_time:.2f} seconds")
+            print(f"Root cause:       Timeout or connection failure: {str(e)}")
+            print("==================================================\n")
+            log_error("LLMClient", "Failed calling Ollama API", e)
+            raise e
             
     # 3. OTHER FUTURE PROVIDERS
     elif provider_lower in ["openai", "claude", "openrouter"]:

@@ -121,8 +121,8 @@ def execute_self_healing(task_id: str, mock_mode: bool = False) -> str:
     min_score_improvement = int(settings.get("min_score_improvement", 5))
     require_human_approval = bool(settings.get("require_human_approval", True))
     
-    generation_provider = "mock" if mock_mode else settings.get("generation_provider", "deepseek")
-    generation_model = "mock-generator" if mock_mode else settings.get("generation_model", "deepseek-chat")
+    generation_provider = "mock" if mock_mode else settings.get("generation_provider", "ollama")
+    generation_model = "mock-generator" if mock_mode else settings.get("generation_model", "qwen2.5-coder:7b")
     
     # 2. Load Task
     tasks = load_tasks(tasks_dir)
@@ -210,9 +210,12 @@ def execute_self_healing(task_id: str, mock_mode: bool = False) -> str:
         task_meta["status"] = "generating"
         sync_task_to_db(task_meta, project_meta)
         
-        # 6. Call generator LLM model
         log_task(task_id, f"Calling generator model '{generation_model}' via provider '{generation_provider}' to apply repairs...")
-        llm_response = call_llm(generation_provider, system_prompt, user_prompt, settings)
+        call_config = settings.copy()
+        call_config["provider"] = generation_provider
+        call_config["model"] = generation_model
+        call_config["task_id"] = task_id
+        llm_response = call_llm(generation_provider, system_prompt, user_prompt, call_config)
         
         # Save raw response
         save_raw_repair_response(task_id, llm_response["text"])

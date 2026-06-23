@@ -1,0 +1,12 @@
+{
+  "task_id": "ccrl_task_003",
+  "project_id": "cc_reminder_lite",
+  "title": "Card CRUD",
+  "description": "Implement Add Card, Edit Card, Delete Card, and List Card views and SQLite CRUD operations.",
+  "priority": "medium",
+  "status": "pending",
+  "depends_on": [
+    "ccrl_task_002"
+  ],
+  "created_at": "2026-06-24T02:48:00Z"
+}

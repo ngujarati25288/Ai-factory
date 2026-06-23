@@ -121,7 +121,7 @@ class AIFactoryRunner:
             
         print(f"\n--- TASK METRICS ---")
         print(f"Total Logged Tasks:  {len(all_tasks)}")
-        for st in ["pending", "generating", "reviewing", "repairing", "awaiting_approval", "approved", "staged", "ready_for_merge", "completed", "failed"]:
+        for st in ["pending", "generating", "reviewing", "repairing", "awaiting_approval", "approved", "staged", "merge_preview", "ready_for_merge", "merged", "completed", "failed"]:
             count = len(tasks_by_status.get(st, []))
             print(f" - {st.capitalize().replace('_', ' ')}:".ljust(25) + f"{count}")
             
@@ -184,6 +184,44 @@ def record_approval_event(task_id: str, action: str, approved_by: str, score: in
     except Exception as e:
         log_error("MainRunner", "Failed to record approval history in DB", e)
 
+def check_llm_health(runner):
+    """Executes diagnostic checks for the configured LLM provider."""
+    provider = runner.config.get("generation_provider", runner.config.get("provider", "ollama"))
+    model = runner.config.get("generation_model", runner.config.get("model", "qwen2.5-coder:7b"))
+    
+    provider_lower = provider.lower()
+    if provider_lower == "mock":
+        status = "OK"
+        api_base = "(mock)"
+    elif provider_lower == "ollama":
+        api_base = runner.config.get("api_base", "http://localhost:11434").rstrip("/")
+        import urllib.request
+        import json
+        try:
+            req = urllib.request.Request(f"{api_base}/api/tags", method="GET")
+            with urllib.request.urlopen(req, timeout=5) as response:
+                if response.status == 200:
+                    status = "OK"
+                else:
+                    status = f"ERROR (HTTP {response.status})"
+        except Exception as e:
+            status = f"ERROR (Connection failed: {str(e)})"
+    elif provider_lower == "deepseek":
+        api_base = runner.config.get("api_base", "https://api.deepseek.com").rstrip("/")
+        api_key = os.environ.get("DEEPSEEK_API_KEY")
+        if not api_key:
+            status = "ERROR (DEEPSEEK_API_KEY environment variable not set)"
+        else:
+            status = "OK"
+    else:
+        status = f"ERROR (Unsupported provider '{provider}')"
+        api_base = "unknown"
+        
+    print(f"Provider: {provider}")
+    print(f"Model: {model}")
+    print(f"Status: {status}")
+    print(f"Endpoint: {api_base}")
+
 def main():
     parser = argparse.ArgumentParser(description="AI Software Factory CLI Runner")
     parser.add_argument(
@@ -212,9 +250,24 @@ def main():
         help="Rejects a task and routes it back into the repair loop."
     )
     parser.add_argument(
+        "--merge-task",
+        type=str,
+        help="Orchestrates the merge and release sequence for a staged task."
+    )
+    parser.add_argument(
+        "--rollback-task",
+        type=str,
+        help="Rolls back a merged task's changes."
+    )
+    parser.add_argument(
         "--next-task",
         action="store_true",
         help="Queries the task orchestrator queue and returns the next runnable task."
+    )
+    parser.add_argument(
+        "--llm-health",
+        action="store_true",
+        help="Executes health diagnostics for the configured LLM provider."
     )
     parser.add_argument(
         "--mock", 
@@ -233,11 +286,11 @@ def main():
         log_system_warning("Continuing execution with default configuration settings.")
         runner.config = {
             "project_name": "AI Factory (Default)",
-            "version": "1.3",
-            "generation_provider": "deepseek",
-            "generation_model": "deepseek-chat",
-            "review_provider": "deepseek",
-            "review_model": "deepseek-chat",
+            "version": "1.4",
+            "generation_provider": "ollama",
+            "generation_model": "qwen2.5-coder:7b",
+            "review_provider": "ollama",
+            "review_model": "qwen2.5-coder:7b",
             "temperature": 0.2,
             "max_tokens": 4096,
             "auto_commit": False,
@@ -245,12 +298,19 @@ def main():
             "pass_score": 85,
             "max_repair_attempts": 3,
             "min_score_improvement": 5,
-            "require_human_approval": True
+            "require_human_approval": True,
+            "simple_mode": True,
+            "ollama_timeout_seconds": 900
         }
         
     # 3. Database Initialization
     runner.init_database_foundation()
     
+    # Run LLM health check
+    if args.llm_health:
+        check_llm_health(runner)
+        sys.exit(0)
+        
     # Run code generation
     if args.run_task:
         task_id = args.run_task
@@ -537,6 +597,54 @@ def main():
         print(f"\n[SUCCESS] Task[{task_id}] rejected. Status set to 'repairing' for code repair cycles.")
         sys.exit(0)
         
+    # Merge task staged code
+    elif args.merge_task:
+        task_id = args.merge_task
+        tasks_dir = os.path.join(runner.project_root, "tasks")
+        
+        # Load tasks
+        tasks = load_tasks(tasks_dir)
+        target_task = None
+        for t in tasks:
+            if t["task_id"] == task_id:
+                target_task = t
+                break
+                
+        if not target_task:
+            print(f"\n[ERROR] Task with ID '{task_id}' not found.")
+            sys.exit(1)
+            
+        # Validate status: Must be exactly 'staged'
+        current_status = target_task.get("status")
+        if current_status != "staged":
+            print(f"\n[ERROR] Cannot merge Task[{task_id}]. Current status is '{current_status}', but it must be 'staged'.")
+            sys.exit(1)
+            
+        print(f"\n[INFO] Launching merge pipeline for Task[{task_id}] (Mock Mode: {args.mock})...")
+        from scripts.merge_manager import merge_and_release
+        success = merge_and_release(task_id, mock_git=args.mock)
+        
+        if success:
+            print(f"\n[SUCCESS] Merge finished. Branch committed, snapshots created, lock released.")
+            sys.exit(0)
+        else:
+            print(f"\n[FAILED] Merge manager execution failed. Check logs for details.")
+            sys.exit(1)
+            
+    # Rollback task merge
+    elif args.rollback_task:
+        task_id = args.rollback_task
+        print(f"\n[INFO] Launching rollback pipeline for Task[{task_id}] (Mock Mode: {args.mock})...")
+        from scripts.merge_manager import rollback_merge
+        success = rollback_merge(task_id, mock_git=args.mock)
+        
+        if success:
+            print(f"\n[SUCCESS] Rollback completed successfully. Workspace reverted.")
+            sys.exit(0)
+        else:
+            print(f"\n[FAILED] Rollback execution failed. Check logs for details.")
+            sys.exit(1)
+            
     # Task Queue Order / Next Task
     elif args.next_task:
         tasks_dir = os.path.join(runner.project_root, "tasks")

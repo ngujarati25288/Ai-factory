@@ -238,15 +238,19 @@ def execute_review(task_id: str, mock_mode: bool = False) -> dict:
     with open(config_path, 'r', encoding='utf-8') as f:
         settings = json.load(f)
         
-    provider = "mock" if mock_mode else settings.get("review_provider", "deepseek")
-    model = "mock-reviewer" if mock_mode else settings.get("review_model", "deepseek-chat")
+    provider = "mock" if mock_mode else settings.get("review_provider", "ollama")
+    model = "mock-reviewer" if mock_mode else settings.get("review_model", "qwen2.5-coder:7b")
     
     # Load pass_score threshold from settings
     pass_score = int(settings.get("pass_score", 85))
     
     # Call LLM client
     log_task(task_id, f"Calling reviewer model '{model}' via provider '{provider}'...")
-    llm_response = call_llm(provider, system_prompt, user_prompt, settings)
+    call_config = settings.copy()
+    call_config["provider"] = provider
+    call_config["model"] = model
+    call_config["task_id"] = task_id
+    llm_response = call_llm(provider, system_prompt, user_prompt, call_config)
     
     # Save raw review response
     raw_text = llm_response["text"]

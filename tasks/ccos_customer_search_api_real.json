@@ -1,0 +1,11 @@
+{
+  "task_id": "ccos_customer_search_api_real",
+  "project_id": "proj_001",
+  "title": "Customer Search API Real",
+  "description": "Create customer search API with name search, mobile search, pagination and error handling.",
+  "priority": "high",
+  "status": "awaiting_approval",
+  "depends_on": [],
+  "created_at": "2026-06-24T03:00:00Z",
+  "updated_at": "2026-06-23T21:00:43.740165Z"
+}

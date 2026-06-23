@@ -1,16 +1,18 @@
 {
   "project_name": "AI Factory",
-  "version": "1.3",
-  "generation_provider": "deepseek",
-  "generation_model": "deepseek-chat",
-  "review_provider": "deepseek",
-  "review_model": "deepseek-chat",
+  "version": "1.4",
+  "generation_provider": "ollama",
+  "generation_model": "qwen2.5-coder:7b",
+  "review_provider": "ollama",
+  "review_model": "qwen2.5-coder:7b",
   "temperature": 0.2,
   "max_tokens": 4096,
-  "auto_commit": false,
-  "auto_file_replace": false,
   "pass_score": 85,
   "max_repair_attempts": 3,
   "min_score_improvement": 5,
-  "require_human_approval": true
+  "require_human_approval": true,
+  "auto_commit": false,
+  "auto_file_replace": false,
+  "simple_mode": true,
+  "ollama_timeout_seconds": 900
 }

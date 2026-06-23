@@ -1,9 +1,9 @@
-# Code Repair Instructions - task_001
+# Code Repair Instructions - ccos_customer_search_api
 
-Your previous code generation for task **task_001** did NOT pass the code review guidelines.
+Your previous code generation for task **ccos_customer_search_api** did NOT pass the code review guidelines.
 - **Evaluation Status:** FAIL
 - **Evaluation Score:** 58 / 100
-- **Generated At:** 2026-06-23 18:23:46 UTC
+- **Generated At:** 2026-06-23 19:51:12 UTC
 
 Please update the generated code to fix the issues listed below.
 
@@ -13,17 +13,18 @@ Please update the generated code to fix the issues listed below.
 
 ### 🚨 CRITICAL SEVERITY ISSUES
 
-- **[SECURITY]**: SQL Injection risk.
+- **[SECURITY]**: Hardcoded database queries are vulnerable to SQL Injection due to lack of parameterization.
 
 ### ⚠️ HIGH SEVERITY ISSUES
 
-- **[ERROR_HANDLING]**: Missing try/except connection handling.
+- **[ERROR_HANDLING]**: Missing try/except block around the SQLite connection in CustomerPage.
 
 ---
 
 ## Strengths to Preserve
 
-- Clean layout.
+- Clean folder structures and modular components.
+- React design parameters are correctly handled.
 
 ---
 

@@ -26,7 +26,9 @@ VALID_STATUSES = [
     "awaiting_approval",
     "approved",
     "staged",
-    "ready_for_merge"
+    "ready_for_merge",
+    "merge_preview",
+    "merged"
 ]
 
 VALID_PRIORITIES = ["low", "medium", "high", "critical"]

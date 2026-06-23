@@ -1,0 +1,12 @@
+{
+  "task_id": "ccrl_task_006",
+  "project_id": "cc_reminder_lite",
+  "title": "Notification Scheduler",
+  "description": "Implement local notification background service scheduler to fire alerts: 5 Days Before Due, Due Date, and Overdue.",
+  "priority": "high",
+  "status": "pending",
+  "depends_on": [
+    "ccrl_task_005"
+  ],
+  "created_at": "2026-06-24T02:48:00Z"
+}

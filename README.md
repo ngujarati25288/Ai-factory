@@ -1,6 +1,6 @@
-# AI Software Factory - Phase 3 with Review Engine Layer
+# AI Software Factory - Phase 6 with Merge Manager and Git Automation
 
-The AI Software Factory is a modular, structured workspace orchestrating AI-driven software development workflows. Phase 3 introduces a multi-dimensional Review Engine Layer, automated PASS/FAIL grading, severity-based overrides, category-wise score reporting, database history logging, and repair prompt generation.
+The AI Software Factory is a modular, structured workspace orchestrating AI-driven software development workflows. Phase 6 introduces the Merge Manager, task-specific Git automation, pre-merge snapshot backups, automated release notes generation, database merge logs, and an automated rollback system.
 
 ---
 
@@ -9,18 +9,22 @@ The AI Software Factory is a modular, structured workspace orchestrating AI-driv
 ```text
 AI-FACTORY/
 │
-├── config/              # Settings.json with separate generation and review model parameters
+├── config/              # settings.json config parameters
 ├── database/            # SQLite database files and connections (factory.db, db_init.py)
 ├── generated_code/      # Output directories for generated code, structured by task ID
-├── logs/                # Log output directory (factory.log, task.log, review.log, error.log)
+├── logs/                # Log output directory (factory.log, task.log, error.log)
+├── merge_reports/       # Diff previews generated before merge commits (merge_preview.md)
+├── merge_snapshots/     # Pre-merge workspace file backups structured by task ID
 ├── projects/            # Project definition JSON templates
 ├── prompts/             # System instruction prompts (system_prompt.txt, review_system_prompt.txt)
+├── release_notes/       # Compiled Markdown release notes structured by task ID
 ├── repair_prompts/      # Generated markdown prompts for fixing code (repair_vX.md)
-├── responses/           # Raw LLM markdown responses stored by task ID (generation and review)
+├── repair_snapshots/    # Backups of previous attempts during self-healing
+├── responses/           # Raw LLM markdown responses stored by task ID
 ├── review_reports/      # JSON and Markdown code review reports (review_vX.json, review_vX.md)
-├── reviews/             # Legacy reviews logs directory
-├── scripts/             # Core scripts (prompt_builder, llm_client, response_parser, generator, review_engine, repair_prompt_builder)
-└── main.py              # Main system status and CLI runner
+├── scripts/             # Modular python scripts for generators, reviewer, and merge manager
+├── tasks/               # Task metadata JSON files (sample_task.json)
+└── workspace_staging/   # Staging directories and actual active workspaces for projects
 ```
 
 ---
@@ -30,7 +34,7 @@ AI-FACTORY/
 ### Command Line Interface (CLI)
 
 #### 1. Show Dashboard Status
-Review configuration parameters, database connection details, registered projects, task statuses, tasks in review, and tasks in repair:
+Review configuration parameters, database connection details, registered projects, task metrics, and tasks in active stages:
 ```powershell
 py main.py
 ```
@@ -46,51 +50,92 @@ Analyze generated files and output pass/fail JSON and markdown reports:
 py main.py --review-task task_002 --mock
 ```
 
+#### 4. Execute Self-Healing Repair Loop
+```powershell
+py main.py --repair-task task_002 --mock
+```
+
+#### 5. Approve / Reject Staging Task
+Approve a task, establish a workspace lock, and copy generated code to the staging directory:
+```powershell
+py main.py --approve-task task_002
+```
+Or reject a task, returning it to the repair loop:
+```powershell
+py main.py --reject-task task_002
+```
+
+#### 6. Execute Merge and Release
+Create a task-specific branch, generate a diff preview report, back up overwritten files, merge the code, commit, generate release notes, and release workspace locks:
+```powershell
+py main.py --merge-task task_002 --mock
+```
+
+#### 7. Execute Revert / Rollback
+Revert the merged commit via Git and return the task back to `repairing` status:
+```powershell
+py main.py --rollback-task task_002 --mock
+```
+
+#### 8. Verify LLM Provider Health Connection
+Run diagnostic connectivity check for the active LLM provider (Ollama local endpoint, model tags, etc.):
+```powershell
+py main.py --llm-health
+```
+
 ---
 
-## Core Modules & Functionality (Phase 3 Additions)
+## Core Modules & Functionality (Phase 6 Additions)
 
 ### 1. Database Schema Extension (`database/db_init.py`)
-- Introduces the `review_history` table to track code review history:
+- **`approval_history`**: Tracks approval events.
   - `id`: Autoincrement primary key.
   - `task_id`: Linked task ID.
-  - `review_version`: Incrementing version (e.g. `v1`, `v2`).
-  - `review_status`: Final status (`PASS` or `FAIL`).
-  - `review_score`: Overall numeric evaluation score (0-100).
-  - `created_at`: UTC timestamp of the review.
+  - `action`: Approval action (`approved` or `rejected`).
+  - `approved_by`: Approver username.
+  - `review_score`: Score recorded at time of approval.
+  - `review_version`: Review version checked.
+  - `created_at`: Action timestamp.
+- **`workspace_locks`**: Restricts projects to single active staging tasks.
+  - `project_id`: Locked project ID (Primary key).
+  - `task_id`: Active staging task ID.
+  - `locked_at`: Lock establishment timestamp.
+- **`merge_history`**: Tracks Git deployment details.
+  - `id`: Autoincrement primary key.
+  - `task_id`: Linked task ID.
+  - `branch_name`: Name of task-specific Git branch (`task/TASK-ID`).
+  - `commit_hash`: Commit hash created during release.
+  - `merged_at`: Release timestamp.
 
-### 2. Multi-Dimensional Review System Prompt (`prompts/review_system_prompt.txt`)
-- Instructs the LLM to output a strict JSON layout evaluating code files across 7 categories:
-  - **security**, **quality**, **architecture**, **performance**, **database**, **error_handling**, and **requirements**.
-- Enforces severity grading levels: `critical`, `high`, `medium`, and `low`.
-- Mandates that any `critical` severity issue automatically overrides the status to `FAIL` and drops the overall score below 70.
+### 2. Git Automation (`scripts/git_automation.py`)
+- Automates Git repository initialization, branch checkout, file staging, committing, and reverting.
+- **Safeguard**: Prevents direct commits or pushes to main/master branches. Raises exceptions if target branch is `main` or `master`.
 
-### 3. Review Engine (`scripts/review_engine.py`)
-- Scans `generated_code/TASK-ID` recursively to load code contents.
-- Compiles the system review template and calls the LLM via `llm_client.py` using configured reviewer models.
-- Validates LLM output formats, overrides statuses on critical issues, and writes raw review markdown files under `responses/TASK-ID/review_raw_vX.md`.
-- Generates structured JSON reports (`review_reports/TASK-ID/review_vX.json`) and formatted markdown reports (`review_reports/TASK-ID/review_vX.md`).
-- Logs statistics to the SQLite `review_history` and `api_usage` tables.
+### 3. Merge Manager (`scripts/merge_manager.py`)
+- Orchestrates staging-to-workspace copy, pre-commit unified diff preview generation (`merge_reports/TASK-ID/merge_preview.md`), and workspace snapshots (`merge_snapshots/TASK-ID/pre_merge/`).
+- Safely handles commit executions, merge history database updates, release notes trigger, and lock release.
 
-### 4. Repair Prompt Builder (`scripts/repair_prompt_builder.py`)
-- Reads the latest review JSON report.
-- If status is `FAIL`, compiles a repair guide sorting identified issues by severity (critical, high, medium, low) to direct the generator model on how to fix issues.
-- Writes the prompt to `repair_prompts/TASK-ID/repair_vX.md`.
+### 4. Release Notes Generator (`scripts/release_notes.py`)
+- Compiles a detailed markdown release report (`release_notes/TASK-ID/release_notes.md`) including baseline scores, final evaluation scores, number of repair attempts, and review version.
 
 ---
 
 ## Configuration Settings (`config/settings.json`)
-Allows separating generative models from evaluation models:
+Allows adjusting model provider configurations and self-healing variables:
 ```json
 {
   "project_name": "AI Factory",
-  "version": "1.2",
-  "generation_provider": "deepseek",
-  "generation_model": "deepseek-chat",
-  "review_provider": "deepseek",
-  "review_model": "deepseek-chat",
+  "version": "1.4",
+  "generation_provider": "ollama",
+  "generation_model": "qwen2.5-coder:7b",
+  "review_provider": "ollama",
+  "review_model": "qwen2.5-coder:7b",
   "temperature": 0.2,
   "max_tokens": 4096,
+  "pass_score": 85,
+  "max_repair_attempts": 3,
+  "min_score_improvement": 5,
+  "require_human_approval": true,
   "auto_commit": false,
   "auto_file_replace": false
 }

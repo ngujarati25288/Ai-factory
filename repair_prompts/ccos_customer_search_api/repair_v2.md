@@ -1,9 +1,9 @@
-# Code Repair Instructions - task_001
+# Code Repair Instructions - ccos_customer_search_api
 
-Your previous code generation for task **task_001** did NOT pass the code review guidelines.
+Your previous code generation for task **ccos_customer_search_api** did NOT pass the code review guidelines.
 - **Evaluation Status:** FAIL
 - **Evaluation Score:** 58 / 100
-- **Generated At:** 2026-06-23 18:32:09 UTC
+- **Generated At:** 2026-06-23 19:51:20 UTC
 
 Please update the generated code to fix the issues listed below.
 

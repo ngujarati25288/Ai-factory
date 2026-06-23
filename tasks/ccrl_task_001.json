@@ -1,0 +1,15 @@
+{
+  "task_id": "ccrl_task_001",
+  "project_id": "cc_reminder_lite",
+  "title": "SQLite Database Setup",
+  "description": "Initialize SQLite schema tables, connection managers, and migration setup utilizing Capacitor Community SQLite.",
+  "priority": "high",
+  "status": "reviewing",
+  "depends_on": [],
+  "expected_output_files": [
+    "src/db/connection.ts",
+    "src/db/queries.ts"
+  ],
+  "created_at": "2026-06-24T02:48:00Z",
+  "updated_at": "2026-06-23T21:41:16.637991Z"
+}
