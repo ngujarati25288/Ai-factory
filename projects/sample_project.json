@@ -1,0 +1,13 @@
+{
+  "project_id": "proj_001",
+  "name": "E-Commerce Frontend API Gateway",
+  "description": "API Gateway to handle authentication and routing for the ecommerce microservices.",
+  "tech_stack": [
+    "Python 3.12",
+    "FastAPI",
+    "SQLite",
+    "Docker"
+  ],
+  "status": "active",
+  "created_at": "2026-06-23T23:00:00Z"
+}

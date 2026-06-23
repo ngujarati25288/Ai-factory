@@ -1,0 +1,7 @@
+{
+  "project_name": "AI Factory",
+  "version": "1.0",
+  "default_model": "deepseek",
+  "auto_commit": false,
+  "auto_file_replace": false
+}
