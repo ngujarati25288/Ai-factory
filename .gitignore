@@ -1,6 +1,5 @@
-__pycache__/
-*.pyc
+responses/
+generated_code/
 logs/
-database/
+database/*.db
 .env
-.vscode/
